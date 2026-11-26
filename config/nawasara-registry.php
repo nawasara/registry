@@ -63,6 +63,24 @@ return [
         'sso_pull' => env('REGISTRY_SSO_PULL', true),
         'sso_every_minutes' => 5,
         'sso_window_minutes' => 15,
+
+        // Direktori SIMAS untuk SEMUA ASN (SimasDirectory), bukan hanya
+        // pemilik akun Nawasara. SIMAS tak punya endpoint daftar, jadi diisi
+        // per_run NIP tiap every_minutes. 1 per menit ≈ 8 hari untuk 11.832
+        // akun. ⚠️ Jangan dinaikkan banyak: firewall SIMAS memblokir IP prod
+        // secara total, dan IP itu juga dipakai authenticator Keycloak.
+        // Halaman blokir menghentikan job ini pause_hours_on_block jam.
+        // `enabled` mematikan KEDUA job direktori: panggilan pelan ke SIMAS
+        // dan salinan per jam dari Keycloak (yang tidak memanggil SIMAS).
+        'slow' => [
+            'enabled' => env('REGISTRY_SIMAS_SLOW_SYNC', true),
+            'per_run' => 1,
+            'every_minutes' => 1,
+            'gap_seconds' => 3,
+            'refresh_days' => 30,
+            'error_retry_hours' => 24,
+            'pause_hours_on_block' => 24,
+        ],
     ],
 
     /*

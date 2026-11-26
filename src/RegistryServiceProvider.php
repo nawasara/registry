@@ -27,6 +27,10 @@ class RegistryServiceProvider extends ServiceProvider
 
         $this->registerSchedule();
 
+        if ($this->app->runningInConsole()) {
+            $this->commands([Console\SimasCoverageCommand::class]);
+        }
+
         // Scope didaftarkan sebelum routes: UI token memfilter scope yang
         // tidak ter-register, jadi lupa mendaftarkan berarti scope-nya tidak
         // bisa diberikan ke token mana pun — diam-diam.
@@ -116,6 +120,15 @@ class RegistryServiceProvider extends ServiceProvider
             );
         });
 
+        // Sama: tanpa kredensial Vault, direktori tetap dapat dibaca dan
+        // disalin dari Keycloak; hanya runSlow() yang menjawab not_configured.
+        $this->app->bind(Services\SimasDirectory::class, function () {
+            return new Services\SimasDirectory(
+                Services\SimasHebatClient::fromVault(),
+                new Services\UnitKerjaMatcher,
+            );
+        });
+
         $this->app->bind(Services\PicAssignmentService::class, function () {
             return new Services\PicAssignmentService(
                 Services\SimasHebatClient::fromVault(),
@@ -135,17 +148,32 @@ class RegistryServiceProvider extends ServiceProvider
             if (! $this->app->runningInConsole()) {
                 return;
             }
-            if (! config('nawasara-registry.employee_sync.sso_pull', true)) {
-                return;
+            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+
+            if (config('nawasara-registry.employee_sync.sso_pull', true)) {
+                $every = max(1, (int) config('nawasara-registry.employee_sync.sso_every_minutes', 5));
+
+                $schedule->call(fn () => Jobs\PullSsoLoginsJob::dispatch())
+                    ->name('nawasara-registry:pull-sso-logins')
+                    ->cron("*/{$every} * * * *")
+                    ->withoutOverlapping(10);
             }
 
-            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
-            $every = max(1, (int) config('nawasara-registry.employee_sync.sso_every_minutes', 5));
+            // Direktori SIMAS seluruh ASN (SimasDirectory). Salin dari Keycloak
+            // di menit 10, sesudah mirror Keycloak diperbarui di menit 0.
+            if (config('nawasara-registry.employee_sync.slow.enabled', true)) {
+                $schedule->call(fn () => Jobs\CopySimasFromKeycloakJob::dispatch())
+                    ->name('nawasara-registry:copy-simas-from-keycloak')
+                    ->cron('10 * * * *')
+                    ->withoutOverlapping(30);
 
-            $schedule->call(fn () => Jobs\PullSsoLoginsJob::dispatch())
-                ->name('nawasara-registry:pull-sso-logins')
-                ->cron("*/{$every} * * * *")
-                ->withoutOverlapping(10);
+                $every = max(1, min(59, (int) config('nawasara-registry.employee_sync.slow.every_minutes', 1)));
+
+                $schedule->call(fn () => Jobs\SlowSimasSyncJob::dispatch())
+                    ->name('nawasara-registry:slow-simas-sync')
+                    ->cron("*/{$every} * * * *")
+                    ->withoutOverlapping(5);
+            }
         });
     }
 

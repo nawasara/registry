@@ -10,6 +10,7 @@ use Nawasara\Registry\Exceptions\SimasHebatException;
 use Nawasara\Registry\Models\Employee;
 use Nawasara\Registry\Models\Membership;
 use Nawasara\Registry\Models\Opd;
+use Nawasara\Registry\Models\SimasProfile;
 use Nawasara\Registry\Models\Unit;
 
 /**
@@ -221,6 +222,8 @@ class EmployeeSyncService
 
         $employee->save();
 
+        $this->recordInDirectory($employee->nip ?? $nip, SimasProfile::STATUS_OK, $data, $source, $syncedAt);
+
         return $employee;
     }
 
@@ -290,7 +293,37 @@ class EmployeeSyncService
             'simas_checked_at' => now(),
         ])->save();
 
+        $this->recordInDirectory($nip, $status === 'not_found' ? SimasProfile::STATUS_NOT_FOUND : SimasProfile::STATUS_ERROR, null, $source, null, $error);
+
         return $employee;
+    }
+
+    /**
+     * Setiap hasil SIMAS yang didapat lewat jalur ini ikut melengkapi direktori
+     * seluruh ASN (SimasDirectory), supaya jatah panggilan job lambat tidak
+     * terpakai untuk NIP yang baru saja kita tanyakan.
+     *
+     * Galat di sini ditelan: direktori adalah pelengkap, dan tidak boleh
+     * menggagalkan sinkron login atau penetapan PIC.
+     */
+    protected function recordInDirectory(?string $nip, string $status, ?array $data, string $source, ?DateTimeInterface $syncedAt = null, ?string $error = null): void
+    {
+        if ($nip === null || $nip === '') {
+            return;
+        }
+
+        // Sesudah commit, bukan di dalam transaksi apply(). Bila tulisan ini
+        // kena deadlock di dalam transaksi, InnoDB membatalkan SELURUH
+        // transaksi, sedangkan catch di bawah membiarkan kode berlanjut dan
+        // meng-commit keadaan setengah jadi. Di luar transaksi, callback
+        // langsung dijalankan.
+        DB::afterCommit(function () use ($nip, $status, $data, $source, $syncedAt, $error) {
+            try {
+                (new SimasDirectory(null, $this->matcher))->record($nip, $status, $data, $source, $syncedAt, $error);
+            } catch (\Throwable $e) {
+                Log::warning('[registry] simas directory write failed', ['nip' => $nip, 'error' => $e->getMessage()]);
+            }
+        });
     }
 
     private function result(string $status, ?Employee $employee, ?Opd $opd, ?Opd $movedFrom, string $message): array

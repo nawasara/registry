@@ -190,6 +190,63 @@ Config: `nawasara-registry.employee_sync` (`on_login`, `interval_hours`,
 `manual_per_minute`). Set `REGISTRY_EMPLOYEE_SYNC_ON_LOGIN=false` to turn the
 login refresh off.
 
+### SIMAS directory for every ASN (slow sync)
+
+`nawasara_registry_employees` only holds people with a Nawasara account (41 on
+26 November 2026). The GO panel needs the jabatan of **every** employee, and
+Keycloak holds 11,832 ASN accounts, of which only 1,064 had SIMAS data from
+logging in. `nawasara_registry_simas_profiles` is a directory keyed by NIP,
+filled by `SimasDirectory`:
+
+| Path | When | SIMAS call? |
+|---|---|---|
+| `CopySimasFromKeycloakJob` copies `simas_*` attributes from the Keycloak mirror | hourly at :10 (mirror refreshes at :00) | no |
+| `SlowSimasSyncJob` asks SIMAS for the next NIP in line | 1 NIP per minute (≈ 8 days for all) | yes |
+| `EmployeeSyncService` (login, manual, PIC) writes here too | whenever it runs | already made |
+
+Check progress with `php artisan nawasara-registry:simas-coverage`.
+
+Why it is built this way:
+
+- **One per minute, not faster.** SIMAS has no list endpoint, only one NIP per
+  call, and its firewall blocks the calling IP completely. The production IP
+  (103.109.206.55) is whitelisted and passed 5 calls 2 s apart, but it is also
+  the IP the Keycloak authenticator and PIC lookups use. A block caused by this
+  job would stop both. This reverses the earlier "no bulk sync" decision
+  (26 November 2026, at the user's request) only because of these brakes.
+- **A block page stops the job for 24 hours** (`pause_hours_on_block`) and sets
+  the shared one-hour back-off every other path already honours. A timeout
+  ("unreachable") stops it for one hour: a firewall that drops packets looks
+  like that, not like a block page. Rejected credentials stop it for 6 hours.
+  Three other failures in a row pause it for one hour. A single NIP failing is
+  recorded and skipped, never retried in place.
+- **One SIMAS call per window, however many jobs are queued.** The scheduler
+  only queues the job; if the worker was busy, queued jobs would otherwise run
+  back to back (or in parallel on several workers). `claimCallSlot()` takes an
+  atomic cache slot before each run's first call; the job is also
+  `ShouldBeUnique`.
+- **The error-streak counter is seeded with `Cache::add`.** On the database
+  cache store (production), `increment` on a missing key returns `false`, so a
+  bare increment never reaches three and the pause never fires.
+- **A row that fails to save becomes a minimal `error` row**, so a bad value
+  cannot keep one NIP at the head of the queue and ask SIMAS for it every minute.
+- **Copy before calling.** A NIP whose Keycloak attributes are newer than the
+  directory row is copied, and does not use the call budget.
+- **Order:** never-tried NIPs first, then `error` rows (and `ok` rows whose last
+  refresh failed) after 24 hours, then `ok`/`not_found` rows older than 30 days
+  (`refresh_days`).
+- **A transient error never overwrites `ok`.** Someone's jabatan does not vanish
+  from the screen because SIMAS was down during their refresh. `not_found` is
+  always written: that is SIMAS itself saying the NIP is gone.
+- **It changes nobody's access.** The slow job does not touch memberships or
+  `nawasara_registry_employees`. Moving someone between OPDs stays with
+  `EmployeeSyncService`, when that person logs in.
+- **Jabatan is information, not a gate.** Until coverage is complete, nothing
+  should require a jabatan to grant or deny anything.
+
+Config: `nawasara-registry.employee_sync.slow`. Set `REGISTRY_SIMAS_SLOW_SYNC=false`
+to stop both directory jobs.
+
 ## Several PICs per asset
 
 `nawasara_registry_asset_assignments` (asset, user, role `primary` |
