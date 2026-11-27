@@ -134,6 +134,60 @@ class SimasDirectory
     }
 
     /**
+     * "Perbarui dari SIMAS" untuk satu NIP di tab Direktori SIMAS.
+     *
+     * Tidak memindah keanggotaan siapa pun (beda dari EmployeeSyncService);
+     * hanya menulis direktori. Menghormati penanda blokir bersama, dan halaman
+     * blokir menyalakannya, sama seperti jalur lain.
+     *
+     * @return array{status: string, message: string}
+     */
+    public function refreshOne(string $nip, string $source = EmployeeSyncService::SOURCE_MANUAL): array
+    {
+        // Jeda karena blokir berlaku juga untuk tombol manual: mengetuk lagi
+        // dari IP yang sama hanya memperpanjang blokirnya.
+        if (Cache::has(EmployeeSyncService::BLOCKED_CACHE_KEY) || Cache::get(self::PAUSE_CACHE_KEY) === 'simas_blocked') {
+            return ['status' => 'blocked', 'message' => 'SIMAS Hebat sedang memblokir Nawasara. Coba lagi nanti; pelengkapan otomatis juga sedang berhenti.'];
+        }
+
+        if (! $this->simas) {
+            return ['status' => 'not_configured', 'message' => 'Kredensial SIMAS Hebat belum diatur di Vault.'];
+        }
+
+        try {
+            $data = $this->simas->pegawai($nip);
+        } catch (SimasHebatException $e) {
+            if ($e->errorCode === 'simas_not_found') {
+                $this->record($nip, SimasProfile::STATUS_NOT_FOUND, null, $source);
+
+                return ['status' => 'not_found', 'message' => 'NIP ini tidak ditemukan di SIMAS Hebat.'];
+            }
+
+            if ($e->errorCode === 'simas_blocked') {
+                // Sama seperti job lambat: jalur lain menahan diri 1 jam, job
+                // lambat berhenti pause_hours_on_block jam.
+                Cache::put(EmployeeSyncService::BLOCKED_CACHE_KEY, true, now()->addHour());
+                Cache::put(self::PAUSE_CACHE_KEY, 'simas_blocked', now()->addHours(static::pauseHoursFor('simas_blocked')));
+            } else {
+                $this->record($nip, SimasProfile::STATUS_ERROR, null, $source, null, $e->getMessage());
+            }
+
+            Log::warning('[registry] simas directory manual refresh failed', ['code' => $e->errorCode]);
+
+            return ['status' => 'error', 'message' => 'Gagal: '.$e->getMessage()];
+        }
+
+        $profile = $this->record($nip, SimasProfile::STATUS_OK, $data, $source);
+
+        return [
+            'status' => 'ok',
+            'message' => $profile->simas_opd_id
+                ? 'Data diperbarui dari SIMAS Hebat.'
+                : 'Data diperbarui, tetapi OPD "'.($profile->skpd ?? '-').'" belum dikenal Registry.',
+        ];
+    }
+
+    /**
      * Salin semua akun yang atribut simas_*-nya di Keycloak lebih baru daripada
      * baris direktori. Tidak memanggil SIMAS. Dijalankan tiap jam, sesudah
      * mirror Keycloak (`nawasara-keycloak:sync`, menit 0) diperbarui.
@@ -321,7 +375,7 @@ class SimasDirectory
     }
 
     /** Akun ASN aktif di direktori Keycloak: username = NIP 18 digit. */
-    protected function asnQuery()
+    public function asnQuery()
     {
         return KeycloakUser::query()
             ->where('nawasara_keycloak_users.enabled', true)

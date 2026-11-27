@@ -204,7 +204,13 @@ filled by `SimasDirectory`:
 | `SlowSimasSyncJob` asks SIMAS for the next NIP in line | 1 NIP per minute (≈ 8 days for all) | yes |
 | `EmployeeSyncService` (login, manual, PIC) writes here too | whenever it runs | already made |
 
-Check progress with `php artisan nawasara-registry:simas-coverage`.
+Check progress with `php artisan nawasara-registry:simas-coverage`, or on the
+**Data Pegawai → Direktori SIMAS (semua ASN)** tab: every ASN account with its
+SIMAS jabatan, filters for status / jenis jabatan / OPD, coverage counters, and
+a per-row "Perbarui dari SIMAS" (same per-admin limit as the accounts tab; it
+honours and triggers the block pause). Its search deliberately skips the raw
+Keycloak `attributes` JSON, which holds email and phone numbers and would turn
+the search box into a way to confirm them.
 
 Why it is built this way:
 
