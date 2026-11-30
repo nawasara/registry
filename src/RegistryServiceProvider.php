@@ -36,6 +36,7 @@ class RegistryServiceProvider extends ServiceProvider
         // bisa diberikan ke token mana pun — diam-diam.
         $this->registerApiScopes();
         $this->registerApiRoutes();
+        $this->registerStaffRoutes();
     }
 
     /**
@@ -86,6 +87,37 @@ class RegistryServiceProvider extends ServiceProvider
             ->middleware(['api', 'api.auth', 'api.log'])
             ->name('nawasara-api.registry.')
             ->group(__DIR__.'/../routes/api.php');
+    }
+
+    /**
+     * Mount routes/staff.php di prefix /api/v1/staff/registry: endpoint panel
+     * pegawai (JWT realm pegawai), bukan token layanan.
+     *
+     * Guard class_exists seperti API token: `api.staff` dan
+     * `api.staff.identity` didaftarkan nawasara/api, yang bukan dependency
+     * composer paket ini.
+     */
+    public function registerStaffRoutes(): void
+    {
+        if (! class_exists(\Nawasara\Api\ApiServiceProvider::class)) {
+            return;
+        }
+
+        // Per pegawai (`sub`), jatuh ke IP hanya bila autentikasi belum
+        // berjalan. 120/menit cukup untuk mengetik di kotak cari dan membalik
+        // halaman, dan menghentikan skrip yang menyapu direktori.
+        \Illuminate\Support\Facades\RateLimiter::for('nawasara-registry-staff', function (\Illuminate\Http\Request $request) {
+            $key = (string) ($request->attributes->get('staff_sub') ?: $request->ip());
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('registry-staff:'.$key);
+        });
+
+        $prefix = (string) config('nawasara-api.route.prefix', 'api/v1').'/staff/registry';
+
+        \Illuminate\Support\Facades\Route::prefix($prefix)
+            ->middleware(['api'])
+            ->name('nawasara-registry.staff.')
+            ->group(__DIR__.'/../routes/staff.php');
     }
 
     public function register(): void

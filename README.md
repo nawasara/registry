@@ -423,6 +423,23 @@ Use an OPD's `code` and a person's `keycloak_id` to link data across systems; bo
 - **`ticket_ref`, `external_id`**: internal references and ids in third-party systems; only useful to someone with access to those systems.
 - **The local `user_id`** on memberships; `keycloak_id` is returned instead.
 
+### Staff panel endpoints (`/api/v1/staff/registry`)
+
+Called by an **employee** with a staff-realm JWT (the GO panel, and any other staff panel), not by a service token. The answer is limited to the caller and their OPD. Limited to 120 calls per minute per employee (`nawasara-registry-staff`, keyed on the token `sub` after authentication, because an office shares one IP).
+
+| Method | Path | Middleware | Returns |
+|---|---|---|---|
+| GET | `/me` | `api.staff.identity` | `sub`, `nip`, `name`, `email`, `has_account`, `opd` (`id`, `code`, `name` or `null`), `simas` (jabatan, jenis jabatan, jenis kepegawaian, skpd, unit, `synced_at`, or `null`) |
+| GET | `/opds` | `api.staff` | every OPD as `id`, `code`, `name`, `parent_id`; `?q=` filters; not paginated |
+| GET | `/opd/employees` | `api.staff` | colleagues of the caller's OPD from the SIMAS directory: `nip`, `name`, `jabatan`, `jenis_jabatan`, `is_struktural`, `unit`, `synced_at`; `?q=`, `?page=`, 25 per page, structural posts first |
+
+- **Moved here from `nawasara-aspirations` on 30 November 2026.** Who am I, which OPDs exist, and who works with me are not about citizen reports. Apps other than Lapor GO must not depend on the aspirations package to learn them. The aspirations endpoints keep only what is specific to Lapor GO: officer roles, pending proposals, `aspirations.*` permissions. They build on the same services (`OpdEmployeeDirectory`, `SimasSnapshot`), so the list and the SIMAS data cannot drift apart.
+- **No roles, permissions or data scope in `/me`.** Those belong to each app. `opd` is the membership OPD, the one that scopes data in other packages. It may differ from `simas.skpd` while SIMAS lags.
+- **`/me` is behind `api.staff.identity`.** An ASN without a `users` row gets `has_account: false` instead of a bare 403.
+- **`/opd/employees` is own OPD only, fail-closed.** It uses `MembershipResolver::opdIdFor()` with no privileged roles, so a cross-OPD admin also sees only their membership OPD. No membership means an empty list with `meta.reason: not_linked_to_opd`. This is a colleague list, not a way to browse the whole directory.
+- **The OPD list is open to every employee.** OPD names and codes are not secret. Permission to act on another OPD is checked by the endpoint that does the acting. Address, phone and agency email are left out; use the token API (`registry.opd.read`) for those.
+- **`simas` is information, never a gate.** It is the fresher of the SIMAS directory and the Keycloak attributes written at login, and only `ok` data is shown.
+
 ### Note if `ScopedToOpd` is applied to Asset
 
 Right now `Asset` does not use that trait. If it is ever applied, the asset endpoints must be reviewed: `MembershipResolver` treats a request with no logged-in user as `privileged`, and an API token has no user, so per-OPD filtering would be skipped silently with no error.
