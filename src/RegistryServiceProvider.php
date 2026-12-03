@@ -161,6 +161,9 @@ class RegistryServiceProvider extends ServiceProvider
             );
         });
 
+        // scoped: memo find() hidup selama satu request/job saja.
+        $this->app->scoped(Services\EmployeeProfile::class);
+
         $this->app->bind(Services\PicAssignmentService::class, function () {
             return new Services\PicAssignmentService(
                 Services\SimasHebatClient::fromVault(),

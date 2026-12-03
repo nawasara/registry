@@ -112,6 +112,8 @@
                         </td>
                         <td class="px-4 py-3 text-right">
                             <x-nawasara-ui::dropdown-menu-action :id="'dir-'.$row->kc_id" :items="[
+                                ['type' => 'link', 'label' => 'Lihat profil', 'url' => route('nawasara-registry.employee.show', $row->nip),
+                                 'navigate' => true, 'icon' => 'lucide-id-card', 'permission' => 'registry.employee.view'],
                                 ['type' => 'click', 'label' => 'Perbarui dari SIMAS', 'wire:click' => 'refresh(\''.$row->nip.'\')',
                                  'icon' => 'lucide-refresh-cw', 'permission' => 'registry.employee.sync'],
                             ]" />

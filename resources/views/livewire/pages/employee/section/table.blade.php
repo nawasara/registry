@@ -39,6 +39,7 @@
                 @foreach ($this->rows as $row)
                     @php
                         $synced = $row->simas_synced_at ? \Illuminate\Support\Carbon::parse($row->simas_synced_at)->timezone('Asia/Jakarta') : null;
+                        $profilNip = preg_match('/^\d{18}$/', (string) ($row->nip ?: $row->username)) ? ($row->nip ?: $row->username) : null;
                         $sumber = ['login' => 'saat login', 'manual' => 'manual', 'pic' => 'penetapan PIC', 'sso' => 'login SSO'][$row->simas_source] ?? null;
                     @endphp
                     <tr wire:key="emp-{{ $row->id }}">
@@ -80,6 +81,9 @@
                         </td>
                         <td class="px-4 py-3 text-right">
                             <x-nawasara-ui::dropdown-menu-action :id="$row->id" :items="[
+                                ...($profilNip ? [['type' => 'link', 'label' => 'Lihat profil',
+                                 'url' => route('nawasara-registry.employee.show', $profilNip), 'navigate' => true,
+                                 'icon' => 'lucide-id-card', 'permission' => 'registry.employee.view']] : []),
                                 ['type' => 'click', 'label' => 'Lihat rincian', 'wire:click' => 'showDetail('.$row->id.')',
                                  'modal' => 'registry-employee-detail', 'icon' => 'lucide-eye', 'permission' => 'registry.employee.view'],
                                 ['type' => 'click', 'label' => 'Perbarui dari SIMAS', 'wire:click' => 'syncNow('.$row->id.')',

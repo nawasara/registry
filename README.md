@@ -253,6 +253,27 @@ Why it is built this way:
 Config: `nawasara-registry.employee_sync.slow`. Set `REGISTRY_SIMAS_SLOW_SYNC=false`
 to stop both directory jobs.
 
+### Profil ASN (`/nawasara-registry/employees/{nip}`)
+
+Satu halaman per ASN, dibuka dari "Lihat profil" di Direktori maupun tab Akun.
+Menggabungkan tiga sumber lewat `Services\EmployeeProfile`: SIMAS (direktori,
+cadangan `Employee`), akun SSO Keycloak (status, 2FA, tindakan tertunda), dan
+akun panel Nawasara (peran, keanggotaan OPD, aset).
+
+Keputusan yang jangan dibatalkan tanpa alasan:
+
+- **Dicari lewat NIP, bukan id pengguna.** Sebagian besar ASN di direktori
+  belum pernah login dan tidak punya baris `users`.
+- **Email dan WhatsApp butuh izin sendiri** (`registry.employee.contact.view`),
+  bukan ikut `registry.employee.view`. Tanpa izin itu kontak **tidak dimuat
+  sama sekali** (bukan dimuat lalu disembunyikan di blade), jadi tidak ada di
+  snapshot Livewire.
+- **Setiap kali kontak ditampilkan dicatat** di log aktivitas
+  (`Melihat kontak pegawai`, properti `nip`). Daftar kontak ribuan pegawai
+  adalah sasaran menarik; tanpa catatan tidak ada yang tahu siapa membuka
+  kontak siapa.
+- NIK, alamat, dan data SIMAS lain di luar jabatan sengaja tidak ditampilkan.
+
 ## Several PICs per asset
 
 `nawasara_registry_asset_assignments` (asset, user, role `primary` |
@@ -386,6 +407,7 @@ $assetMap = Asset::where('package_ref', 'whm')
 | `/nawasara-registry/membership` | `registry.membership.manage` |
 | `/nawasara-registry/membership-requests` | `registry.membership.manage` |
 | `/nawasara-registry/employees` | `registry.employee.view` (refresh: `registry.employee.sync`) |
+| `/nawasara-registry/employees/{nip}` | `registry.employee.view` (email/WA: `registry.employee.contact.view`) |
 
 ## API
 

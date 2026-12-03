@@ -21,6 +21,7 @@ class PermissionSeeder extends Seeder
             'registry.membership.manage', // link users to their OPD (cross-package)
             'registry.employee.view',     // Data Pegawai: profil SIMAS + terakhir sinkron
             'registry.employee.sync',     // tombol "Perbarui dari SIMAS"
+            'registry.employee.contact.view', // email & WhatsApp di profil pegawai (tercatat di log aktivitas)
         ];
 
         foreach ($permissions as $permission) {

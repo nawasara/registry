@@ -7,6 +7,7 @@ use Nawasara\Registry\Livewire\Asset\Index as AssetIndex;
 use Nawasara\Registry\Livewire\Membership\Index as MembershipIndex;
 use Nawasara\Registry\Livewire\MembershipRequest\Index as MembershipRequestIndex;
 use Nawasara\Registry\Livewire\Employee\Index as EmployeeIndex;
+use Nawasara\Registry\Livewire\Employee\Show as EmployeeShow;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 
 Route::middleware(['web', 'auth'])->prefix('nawasara-registry')->group(function () {
@@ -34,6 +35,12 @@ Route::middleware(['web', 'auth'])->prefix('nawasara-registry')->group(function 
     Route::get('employees', EmployeeIndex::class)
         ->middleware(PermissionMiddleware::using('registry.employee.view'))
         ->name('nawasara-registry.employee.index');
+
+    // Profil satu ASN, dicari lewat NIP (kebanyakan ASN belum punya akun).
+    Route::get('employees/{nip}', EmployeeShow::class)
+        ->where('nip', '[0-9]{18}')
+        ->middleware(PermissionMiddleware::using('registry.employee.view'))
+        ->name('nawasara-registry.employee.show');
 
     // Pengajuan petugas dari admin OPD (panel GO) — disetujui di sini.
     Route::get('membership-requests', MembershipRequestIndex::class)
