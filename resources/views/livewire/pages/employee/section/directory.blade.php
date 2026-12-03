@@ -67,7 +67,7 @@
                     <tr wire:key="dir-{{ $row->kc_id }}">
                         <td class="px-4 py-3 text-sm">
                             <div class="font-medium text-neutral-800 dark:text-neutral-100">{{ $row->nama ?: ($namaKc !== '' ? $namaKc : '-') }}</div>
-                            <div class="font-mono text-xs text-neutral-500 dark:text-neutral-400">{{ $row->nip }}</div>
+                            <div class="font-mono text-xs text-neutral-500 dark:text-neutral-400">{{ $row->username }}</div>
                         </td>
                         <td class="px-4 py-3 text-sm text-neutral-700 dark:text-neutral-200">
                             @if ($row->opd_name)
@@ -112,9 +112,9 @@
                         </td>
                         <td class="px-4 py-3 text-right">
                             <x-nawasara-ui::dropdown-menu-action :id="'dir-'.$row->kc_id" :items="[
-                                ['type' => 'link', 'label' => 'Lihat profil', 'url' => route('nawasara-registry.employee.show', $row->nip),
+                                ['type' => 'link', 'label' => 'Lihat profil', 'url' => route('nawasara-registry.employee.show', $row->username),
                                  'navigate' => true, 'icon' => 'lucide-id-card', 'permission' => 'registry.employee.view'],
-                                ['type' => 'click', 'label' => 'Perbarui dari SIMAS', 'wire:click' => 'refresh(\''.$row->nip.'\')',
+                                ['type' => 'click', 'label' => 'Perbarui dari SIMAS', 'wire:click' => 'refresh(\''.$row->username.'\')',
                                  'icon' => 'lucide-refresh-cw', 'permission' => 'registry.employee.sync'],
                             ]" />
                         </td>

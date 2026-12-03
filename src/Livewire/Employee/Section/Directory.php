@@ -106,7 +106,7 @@ class Directory extends Component
                     ->orWhere('nawasara_keycloak_users.last_name', 'like', $term));
             })
             ->select([
-                'nawasara_keycloak_users.id as kc_id', 'nawasara_keycloak_users.username as nip',
+                'nawasara_keycloak_users.id as kc_id', 'nawasara_keycloak_users.username',
                 'nawasara_keycloak_users.first_name', 'nawasara_keycloak_users.last_name',
                 'p.nama', 'p.nama_jabatan', 'p.jenis_jabatan', 'p.jenis_kepegawaian',
                 'p.skpd', 'p.unit', 'p.simas_opd_id', 'o.name as opd_name',
